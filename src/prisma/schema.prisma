@@ -1,0 +1,299 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    Int              @id @default(autoincrement())
+  email                 String           @unique @db.VarChar(255)
+  password              String           @db.VarChar(255)
+  name                  String?          @db.VarChar(255)
+  mssv                  String?          @db.VarChar(20)
+  role                  Role
+  major                 String?          @db.VarChar(100)
+  heDaoTao              String?          @db.VarChar(100)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  bienbanAsSecretary    Bienban[]
+  councilMemberships    CouncilMember[]
+  lecturerFields        LecturerField[]
+  lecturerQuotas        LecturerQuota[]
+  notificationsReceived Notification[]   @relation("NotifReceiver")
+  notificationsSent     Notification[]   @relation("NotifSender")
+  registrationsAsGV     Registration[]   @relation("LecturerRegistrations")
+  registrationsAsSV     Registration[]   @relation("StudentRegistrations")
+  scoresGiven           Score[]          @relation("GradesGiven")
+  scoresReceived        Score[]          @relation("GradesReceived")
+  submissionsAsSV       Submission[]     @relation("StudentSubmissions")
+  suggestedTopics       SuggestedTopic[]
+
+  @@map("users")
+}
+
+model Period {
+  id             Int             @id @default(autoincrement())
+  startReg       DateTime
+  endReg         DateTime
+  startEx        DateTime?
+  endEx          DateTime?
+  loaiDetai      SubmissionType
+  major          String          @db.VarChar(100)
+  dot            String          @db.VarChar(100)
+  active         Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  lecturerQuotas LecturerQuota[]
+  registrations  Registration[]
+
+  @@map("periods")
+}
+
+model LecturerField {
+  id         Int    @id @default(autoincrement())
+  lecturerId Int
+  major      String @db.VarChar(100)
+  field      String @db.VarChar(100)
+  lecturer   User   @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+
+  @@unique([lecturerId, major, field])
+  @@map("lecturer_fields")
+}
+
+model LecturerQuota {
+  id         Int     @id @default(autoincrement())
+  lecturerId Int
+  periodId   Int
+  major      String  @db.VarChar(100)
+  heDaoTao   String? @db.VarChar(100)
+  totalQuota Int     @default(0)
+  usedQuota  Int     @default(0)
+  approved   Boolean @default(false)
+  lecturer   User    @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+  period     Period  @relation(fields: [periodId], references: [id], onDelete: Cascade)
+
+  @@unique([lecturerId, periodId, major, heDaoTao])
+  @@index([periodId], map: "lecturer_quotas_periodId_fkey")
+  @@map("lecturer_quotas")
+}
+
+model Registration {
+  id              Int                @id @default(autoincrement())
+  studentId       Int
+  lecturerId      Int
+  periodId        Int
+  type            SubmissionType
+  topicName       String             @db.VarChar(500)
+  field           String             @db.VarChar(100)
+  status          RegistrationStatus @default(PENDING_APPROVAL)
+  rejectionReason String?            @db.Text
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  councilEntry    CouncilStudent?
+  lecturer        User               @relation("LecturerRegistrations", fields: [lecturerId], references: [id])
+  period          Period             @relation(fields: [periodId], references: [id])
+  student         User               @relation("StudentRegistrations", fields: [studentId], references: [id])
+  scores          Score[]
+  submissions     Submission[]
+
+  @@unique([studentId, type, periodId])
+  @@index([lecturerId], map: "registrations_lecturerId_fkey")
+  @@index([periodId], map: "registrations_periodId_fkey")
+  @@map("registrations")
+}
+
+model Submission {
+  id             Int            @id @default(autoincrement())
+  studentId      Int
+  registrationId Int
+  type           SubmissionType
+  version        Int            @default(1)
+  fileUrl        String?        @db.VarChar(500)
+  fileConfirmUrl String?        @db.VarChar(500)
+  turnitinUrl    String?        @db.VarChar(500)
+  revisionUrl    String?        @db.VarChar(500)
+  giaiTrinhUrl   String?        @db.VarChar(500)
+  gvhdApproval   ApprovalStatus @default(PENDING)
+  cthdApproval   ApprovalStatus @default(PENDING)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  registration   Registration   @relation(fields: [registrationId], references: [id])
+  student        User           @relation("StudentSubmissions", fields: [studentId], references: [id])
+
+  @@index([registrationId], map: "submissions_registrationId_fkey")
+  @@index([studentId], map: "submissions_studentId_fkey")
+  @@map("submissions")
+}
+
+model Council {
+  id          Int              @id @default(autoincrement())
+  name        String           @db.VarChar(200)
+  diaPoint    String?          @db.VarChar(200)
+  defenseDate DateTime?
+  periodId    Int?
+  createdAt   DateTime         @default(now())
+  members     CouncilMember[]
+  students    CouncilStudent[]
+
+  @@map("councils")
+}
+
+model CouncilMember {
+  id         Int         @id @default(autoincrement())
+  councilId  Int
+  lecturerId Int
+  role       CouncilRole
+  council    Council     @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  lecturer   User        @relation(fields: [lecturerId], references: [id])
+
+  @@unique([councilId, lecturerId, role])
+  @@index([lecturerId], map: "council_members_lecturerId_fkey")
+  @@map("council_members")
+}
+
+model CouncilStudent {
+  id             Int          @id @default(autoincrement())
+  councilId      Int
+  registrationId Int          @unique
+  reviewerId     Int?
+  isDefended     Boolean      @default(false)
+  defenseEnd     Boolean      @default(false)
+  council        Council      @relation(fields: [councilId], references: [id], onDelete: Cascade)
+  registration   Registration @relation(fields: [registrationId], references: [id])
+
+  @@index([councilId], map: "council_students_councilId_fkey")
+  @@map("council_students")
+}
+
+model Criteria {
+  id          Int            @id @default(autoincrement())
+  code        String         @db.VarChar(10)
+  name        String         @db.VarChar(200)
+  description String         @db.Text
+  maxScore    Float          @default(10)
+  scoreType   SubmissionType
+
+  @@unique([code, scoreType])
+  @@map("criteria")
+}
+
+model Score {
+  id             Int          @id @default(autoincrement())
+  studentId      Int
+  graderId       Int
+  registrationId Int
+  role           CouncilRole
+  tc1            Float?
+  tc2            Float?
+  tc3            Float?
+  tc4            Float?
+  tc5            Float?
+  tc6            Float?
+  tc7            Float?
+  tc8            Float?
+  tc9            Float?
+  tc10           Float?
+  totalScore     Float?
+  comments       String?      @db.Text
+  questions      String?      @db.Text
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  grader         User         @relation("GradesGiven", fields: [graderId], references: [id])
+  registration   Registration @relation(fields: [registrationId], references: [id])
+  student        User         @relation("GradesReceived", fields: [studentId], references: [id])
+
+  @@unique([studentId, graderId, registrationId, role])
+  @@index([graderId], map: "scores_graderId_fkey")
+  @@index([registrationId], map: "scores_registrationId_fkey")
+  @@map("scores")
+}
+
+model Bienban {
+  id              Int      @id @default(autoincrement())
+  studentEmail    String   @db.VarChar(255)
+  secretaryId     Int
+  councilFeedback String?  @db.Text
+  fileUrl         String?  @db.VarChar(500)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  secretary       User     @relation(fields: [secretaryId], references: [id])
+
+  @@index([secretaryId], map: "bienbans_secretaryId_fkey")
+  @@map("bienbans")
+}
+
+model Notification {
+  id         Int      @id @default(autoincrement())
+  receiverId Int
+  senderId   Int?
+  title      String   @db.VarChar(300)
+  content    String   @db.Text
+  type       String   @db.VarChar(50)
+  isRead     Boolean  @default(false)
+  link       String?  @db.VarChar(500)
+  createdAt  DateTime @default(now())
+  receiver   User     @relation("NotifReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  sender     User?    @relation("NotifSender", fields: [senderId], references: [id])
+
+  @@index([receiverId], map: "notifications_receiverId_fkey")
+  @@index([senderId], map: "notifications_senderId_fkey")
+  @@map("notifications")
+}
+
+model SuggestedTopic {
+  id          Int      @id @default(autoincrement())
+  lecturerId  Int
+  title       String   @db.VarChar(500)
+  field       String   @db.VarChar(100)
+  major       String   @db.VarChar(100)
+  description String?  @db.Text
+  dot         String?  @db.VarChar(100)
+  createdAt   DateTime @default(now())
+  lecturer    User     @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+
+  @@index([lecturerId], map: "suggested_topics_lecturerId_fkey")
+  @@map("suggested_topics")
+}
+
+enum Role {
+  Student
+  Lecturer
+  TBM
+}
+
+enum SubmissionType {
+  BCTT
+  KLTN
+}
+
+enum RegistrationStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  SUBMITTING
+  SUBMITTED
+  GRADING
+  PASSED
+  FAILED
+  DEFENDING
+  POST_DEFENSE
+  REVISING
+  COMPLETED
+  REVISION_REJECTED
+}
+
+enum CouncilRole {
+  GVHD
+  GVPB
+  CTHD
+  TVHD
+  ThukyHD
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
